@@ -1,0 +1,5 @@
+[
+  {"payment_id":"PAY001","order_id":"O001","payment_method":"CARD","payment_amount":125.50,"payment_status":"PAID","transaction_date":"2026-12-10T12:01:00Z"},
+  {"payment_id":"PAY002","order_id":"O002","payment_method":"CARD","payment_amount":92.50,"payment_status":"PAID","transaction_date":"2026-12-12T12:01:00Z"},
+  {"payment_id":"PAY003","order_id":"O404","payment_method":"BANK","payment_amount":50.00,"payment_status":"FAILED","transaction_date":"2026-12-12T14:00:00Z"}
+]

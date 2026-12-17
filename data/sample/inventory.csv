@@ -1,0 +1,4 @@
+inventory_id,product_id,warehouse_id,available_quantity,reserved_quantity,snapshot_date
+I001,P001,W01,140,10,2026-12-12
+I002,P002,W01,25,5,2026-12-12
+I003,P003,W02,0,0,2026-12-12

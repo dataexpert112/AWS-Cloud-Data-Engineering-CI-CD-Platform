@@ -1,0 +1,38 @@
+{
+  "Comment": "Enterprise medallion data pipeline",
+  "StartAt": "ValidateSource",
+  "States": {
+    "ValidateSource": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName.$": "$.qualityValidatorFunction"},
+      "Retry": [{"ErrorEquals":["Lambda.ServiceException","Lambda.TooManyRequestsException"],"IntervalSeconds":2,"MaxAttempts":3,"BackoffRate":2.0}],
+      "Catch":[{"ErrorEquals":["States.ALL"],"Next":"FailureNotification","ResultPath":"$.error"}],
+      "Next":"QualityChoice",
+      "TimeoutSeconds":300
+    },
+    "QualityChoice":{
+      "Type":"Choice",
+      "Choices":[
+        {"Variable":"$.Payload.statusCode","NumericEquals":200,"Next":"ProcessDomains"}
+      ],
+      "Default":"FailureNotification"
+    },
+    "ProcessDomains": {
+      "Type":"Parallel",
+      "Branches":[
+        {"StartAt":"ProcessCustomers","States":{"ProcessCustomers":{"Type":"Task","Resource":"arn:aws:states:::glue:startJobRun.sync","Parameters":{"JobName.$":"$.customerJob"},"Retry":[{"ErrorEquals":["Glue.ConcurrentRunsExceededException"],"IntervalSeconds":30,"MaxAttempts":3,"BackoffRate":2.0}],"Catch":[{"ErrorEquals":["States.ALL"],"Next":"CustomerFailed","ResultPath":"$.error"}],"Next":"CustomerSucceeded"},"CustomerFailed":{"Type":"Fail","Cause":"Customer Glue job failed","Error":"CustomerETLFailed"},"CustomerSucceeded":{"Type":"Succeed"}}},
+        {"StartAt":"ProcessOrders","States":{"ProcessOrders":{"Type":"Task","Resource":"arn:aws:states:::glue:startJobRun.sync","Parameters":{"JobName.$":"$.orderJob"},"Catch":[{"ErrorEquals":["States.ALL"],"Next":"OrderFailed","ResultPath":"$.error"}],"End":true},"OrderFailed":{"Type":"Fail","Cause":"Order Glue job failed","Error":"OrderETLFailed"}}},
+        {"StartAt":"ProcessProducts","States":{"ProcessProducts":{"Type":"Task","Resource":"arn:aws:states:::glue:startJobRun.sync","Parameters":{"JobName.$":"$.productJob"},"Catch":[{"ErrorEquals":["States.ALL"],"Next":"ProductFailed","ResultPath":"$.error"}],"End":true},"ProductFailed":{"Type":"Fail","Cause":"Product Glue job failed","Error":"ProductETLFailed"}}},
+        {"StartAt":"ProcessPayments","States":{"ProcessPayments":{"Type":"Task","Resource":"arn:aws:states:::glue:startJobRun.sync","Parameters":{"JobName.$":"$.paymentJob"},"Catch":[{"ErrorEquals":["States.ALL"],"Next":"PaymentFailed","ResultPath":"$.error"}],"End":true},"PaymentFailed":{"Type":"Fail","Cause":"Payment Glue job failed","Error":"PaymentETLFailed"}}}
+      ],
+      "Catch":[{"ErrorEquals":["States.ALL"],"Next":"FailureNotification","ResultPath":"$.error"}],
+      "Next":"GoldAnalytics"
+    },
+    "GoldAnalytics":{"Type":"Task","Resource":"arn:aws:states:::glue:startJobRun.sync","Parameters":{"JobName.$":"$.goldJob"},"Retry":[{"ErrorEquals":["Glue.ConcurrentRunsExceededException"],"IntervalSeconds":30,"MaxAttempts":3,"BackoffRate":2.0}],"Catch":[{"ErrorEquals":["States.ALL"],"Next":"FailureNotification","ResultPath":"$.error"}],"Next":"StatusTracker","TimeoutSeconds":3600},
+    "StatusTracker":{"Type":"Task","Resource":"arn:aws:states:::lambda:invoke","Parameters":{"FunctionName.$":"$.statusFunction","Payload":{"status":"SUCCEEDED","executionArn.$":"$$.Execution.Id"}},"Next":"Success"},
+    "Success":{"Type":"Succeed"},
+    "FailureNotification":{"Type":"Task","Resource":"arn:aws:states:::lambda:invoke","Parameters":{"FunctionName.$":"$.notificationFunction","Payload":{"pipeline":"enterprise-data-platform","status":"FAILED","error.$":"$.error"}},"Next":"PipelineFailed"},
+    "PipelineFailed":{"Type":"Fail","Cause":"The enterprise data pipeline failed","Error":"PipelineExecutionFailed"}
+  }
+}

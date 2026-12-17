@@ -1,0 +1,31 @@
+name: Deployment
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deployment environment"
+        required: true
+        type: choice
+        options: [dev, staging, production]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      AWS_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: mkdir -p build && python scripts/package_lambdas.py
+      - run: terraform -chdir=terraform init
+      - run: terraform -chdir=terraform plan -var-file=../environments/${{ inputs.environment }}/terraform.tfvars.example -out=tfplan
+      - run: terraform -chdir=terraform apply -auto-approve tfplan
